@@ -66,7 +66,7 @@ button:focus-visible{outline:.5vh solid #0a5cff;outline-offset:.4vh}
     <button id="go">Turn on the camera</button>
     <div id="who"><button data-n="1" aria-pressed="false">1 player</button><button data-n="2" aria-pressed="true">2 players</button><button data-n="3" aria-pressed="false">3</button><button data-n="4" aria-pressed="false">4</button></div>
   </div>
-  <div id="list"><button data-g="catch">Catch the presents<small>Grab the shiny things. Dodge the coal.</small></button><button data-g="smash">Snowball smash<small>Punch or kick before they hit.</small></button><button data-g="pose">Strike a pose<small>Copy the metal figure, fast.</small></button><div id="lvl">Pose level <button data-l="0" aria-pressed="true">Easy</button><button data-l="1" aria-pressed="false">Normal</button><button data-l="2" aria-pressed="false">Hard</button></div></div>
+  <div id="list"><button data-g="catch">Catch the presents<small>Grab the shiny things. Dodge the coal.</small></button><button data-g="smash">Snowball smash<small>Punch or kick before they hit.</small></button><button data-g="freeze">Freeze dance<small>Dance to the music. Freeze when it stops.</small></button></div>
 </main>
 
 <section id="ready" class="screen">
@@ -165,9 +165,9 @@ function finish(now){mode='end';total=total.map((v,i)=>v+score[i]);const last=is
   $('#tally').innerHTML=S.slice(0,nPlayers).map((v,i)=>`<div><span style="color:${PL[i]}">${two?`Player ${i+1}`:'Points'}${isSet&&!last?`<small>Total ${total[i]}</small>`:''}</span><strong>${v}</strong></div>`).join('');
   $('#tally').classList.toggle('many',nPlayers>2);$('#next').textContent=queue.length?`Raise both hands for ${NAMES[queue[0]]}`:'Raise both hands for the menu';
   look('framed');show('end');chime(4);upArmed=false;upFor=0;t0=now}
-const onward=()=>mode==='end'?(queue.length?nextGame():menu()):mode==='menu'?begin(['catch','smash','pose']):0;
-const NAMES={catch:'Catch the presents',smash:'Snowball smash',pose:'Strike a pose'}, HOW={catch:'Grab the shiny things with your hands. Dodge the coal.',smash:'Punch or kick the snowballs before they hit.',pose:'Copy the metal figure. Each limb turns to colour when it\u2019s right.'}, TWO={catch:'Catch the<br>presents',smash:'Snowball<br>smash',pose:'Strike<br>a pose'}, ICON={catch:'gift',smash:'snow',pose:'star'};
-$('#go').onclick=()=>begin(['catch','smash','pose']);
+const onward=()=>mode==='end'?(queue.length?nextGame():menu()):mode==='menu'?begin(['catch','smash','freeze']):0;
+const NAMES={catch:'Catch the presents',smash:'Snowball smash',pose:'Strike a pose',freeze:'Freeze dance'}, HOW={freeze:'Dance while the music plays. When it stops, freeze. Move and you lose points.',catch:'Grab the shiny things with your hands. Dodge the coal.',smash:'Punch or kick the snowballs before they hit.',pose:'Copy the metal figure. Each limb turns to colour when it\u2019s right.'}, TWO={freeze:'Freeze<br>dance',catch:'Catch the<br>presents',smash:'Snowball<br>smash',pose:'Strike<br>a pose'}, ICON={freeze:'bell',catch:'gift',smash:'snow',pose:'star'};
+$('#go').onclick=()=>begin(['catch','smash','freeze']);
 document.querySelectorAll('#lvl button').forEach(b=>b.onclick=e=>{e.stopPropagation();level=+b.dataset.l;document.querySelectorAll('#lvl button').forEach(c=>c.setAttribute('aria-pressed',c===b))});
 document.querySelectorAll('#list>button').forEach(b=>b.onclick=()=>begin([b.dataset.g]));
 const setN=n=>{nPlayers=n;pl=[mk(),mk(),mk(),mk()];document.querySelectorAll('#who button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===n))};
@@ -182,6 +182,7 @@ const IRC=['#0a6bff','#ffe27a','#ff7fc0','#35b4ff','#fff'],SIL=['#fff','#dfe3f2'
 
 function startCount(now){mode='count';look('full');show('');t0=now;lastBeep=0}
 function play(now){mode='play';t0=now;nextSpawn=now;things=[];
+  if(game==='freeze')st={phase:'dance',until:now+rnd(5000,8000),acc:[0,0,0,0],moved:[0,0,0,0],hit:[0,0,0,0],note:0,next:now};
   pl.slice(0,nPlayers).forEach((q,i)=>q.home=W*(i+.5)/nPlayers);
   if(game==='pose'){SECONDS_PER_POSE=LEVELS[level].sec;const o=[...POSES].sort(()=>Math.random()-.5);st={list:o.slice(0,POSES_PER_ROUND),i:-1};nextPose(now)}}
 
@@ -207,7 +208,28 @@ function matchPose(po,p){const L=LEVELS[level];let sum=0,worst=0,n=0;const limbs
 function nextPose(now){st.i++;if(st.i>=st.list.length){finish(now);return}st.po=st.list[st.i];st.t=now;st.hold=[0,0,0,0];st.done=[0,0,0,0];st.over=0}
 const bodyJoints=p=>({head:p[0],sl:p[11],sr:p[12],el:p[13],er:p[14],wl:p[15],wr:p[16],hl:p[23],hr:p[24],kl:p[25],kr:p[26],al:p[27],ar:p[28]});
 
+const JB=[[330,1],[330,1],[330,2],[330,1],[330,1],[330,2],[330,1],[392,1],[262,1.5],[294,.5],[330,4],[349,1],[349,1],[349,1.5],[349,.5],[349,1],[330,1],[330,1],[330,.5],[330,.5],[330,1],[294,1],[294,1],[330,1],[294,2],[392,2]];
+/* movement per second, in body sizes, from the head, shoulders, arms and hips */
+const MOVE=[0,11,12,13,14,15,16,23,24];
+function motion(q,dt){if(!q.on){q.prev=null;q.mv=0;return 0}const T=torso(q.p);if(q.prev){let d=0;for(const k of MOVE)d+=Math.hypot(q.p[k].x-q.prev[k].x,q.p[k].y-q.prev[k].y);q.mv=lerp(q.mv||0,d/MOVE.length/T/Math.max(dt,.016),.18)}q.prev=MOVE.reduce((o,k)=>(o[k]={x:q.p[k].x,y:q.p[k].y},o),[]);return q.mv||0}
 const G={
+freeze(now,dt,el){
+  const A=pl.slice(0,nPlayers),dance=st.phase==='dance';
+  if(now>st.until&&el<ROUND_SECONDS-1){if(dance){st.phase='freeze';st.until=now+rnd(3000,4500);st.start=now;st.moved=[0,0,0,0];st.hit=[0,0,0,0];tone(880,.12,'square',.12);tone(220,.4,'sawtooth',.08,110)}
+    else{A.forEach((q,i)=>{if(q.on&&!st.moved[i]){score[i]+=3;pop(q.p[0].x,Math.max(260,q.p[0].y-torso(q.p)),'+3','#fff');burst(q.p[0].x,q.p[0].y,IRC)}});chime(4);st.phase='dance';st.until=now+rnd(4500,8000)}}
+  if(st.phase==='dance'&&now>st.next){const[f,d]=JB[st.note++%JB.length];tone(f*2,.22*d,'triangle',.13);st.next=now+230*d}
+  A.forEach((q,i)=>{const mv=motion(q,dt);if(!q.on)return;const T=torso(q.p),x=W*(i+.5)/nPlayers,top=Math.max(260,q.p[0].y-T*1.4);
+    if(st.phase==='dance'){st.acc[i]+=dt*clamp((mv-.4)/2.2,0,1);if(st.acc[i]>=1){st.acc[i]-=1;score[i]++;pop(q.p[0].x,top,'+1','#fff')}
+      ctx.fillStyle='rgba(255,255,255,.18)';ctx.fillRect(x-90,H-110,180,14);ctx.fillStyle=PL[i];ctx.fillRect(x-90,H-110,180*clamp(mv/2.6,0,1),14)}
+    else if(now-st.start>700&&mv>.9&&now-st.hit[i]>1000){st.hit[i]=now;st.moved[i]=1;score[i]=Math.max(0,score[i]-1);pop(q.p[0].x,top,'Moved! −1','#ff3347');bad()}
+    if(st.phase==='freeze'&&st.moved[i]){ctx.strokeStyle='#ff3347';ctx.lineWidth=8;ctx.strokeRect(W*i/nPlayers+16,250,W/nPlayers-32,H-330)}});
+  const word=st.phase==='dance'?'DANCE':'FREEZE',pulse=st.phase==='dance'?1+.04*Math.sin(now/115):1;
+  ctx.save();ctx.translate(W/2,H*.5);ctx.scale(pulse,pulse);ctx.globalAlpha=st.phase==='dance'?.22:.42;text(word,0,0,fit(word,330,W*.8),st.phase==='dance'?'#fff':'#5bd0ff','center',600);ctx.restore();
+  if(st.phase==='freeze'){ctx.strokeStyle='#5bd0ff';ctx.lineWidth=14;ctx.strokeRect(7,7,W-14,H-14)}
+  if(st.phase==='dance'&&Math.random()<dt*3)things.push({k:['star','bell','gift','cane'][Math.random()*4|0],x:rnd(80,W-80),y:-100,v:rnd(160,280),r:rnd(-.3,.3)});
+  for(const o of things){if(st.phase==='dance')o.y+=o.v*dt;metal(ctx,o.k,o.x,o.y,110,el*.4+o.r*5,o.r,.55)}things=things.filter(o=>o.y<H+120);
+  if(el>=ROUND_SECONDS)finish(now)},
+
 catch(now,dt,el){
   const k=el/ROUND_SECONDS;
   if(now>nextSpawn&&el<ROUND_SECONDS-1.2){nextSpawn=now+lerp(1000,520,k)/(1+.7*(nPlayers-1));st.turn=((st.turn??0)+1)%nPlayers;const q=pl[st.turn],reach=q.p?torso(q.p)*2.6:W*.2,h=clamp(q.on?cx(q.p):q.home,W*.12,W*.88),r=Math.random();
