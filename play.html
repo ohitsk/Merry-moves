@@ -31,6 +31,7 @@ button:focus-visible{outline:.5vh solid #0a5cff;outline-offset:.4vh}
 #who{display:flex;gap:1vh}#who button:nth-child(n+3){flex:.45}#who button{flex:1;padding:1.5vh 1vw;font-size:min(1.3vw,2.5vh);box-shadow:inset 0 0 0 .3vh var(--ink)}
 #who button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 #list{position:absolute;left:34vw;bottom:5vh;width:21.5vw}
+#lvl{display:flex;align-items:center;gap:.8vh;font-size:min(1.2vw,2.3vh);margin-top:1vh;white-space:nowrap}#list #lvl button{display:inline-block;width:auto;border:0;padding:.9vh .9vw;font-size:min(1.15vw,2.2vh);box-shadow:inset 0 0 0 .25vh var(--ink)}#list #lvl button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
 #list button{display:block;width:100%;padding:1.5vh 0;border-top:.3vh solid var(--ink);font-size:min(1.8vw,3.5vh)}
 #list button:hover{color:var(--red)}#list small{display:block;font-size:min(1.2vw,2.3vh);margin-top:.4vh}
 #ready .big,#end .big{font-size:min(8.4vw,16.5vh)}
@@ -65,7 +66,7 @@ button:focus-visible{outline:.5vh solid #0a5cff;outline-offset:.4vh}
     <button id="go">Turn on the camera</button>
     <div id="who"><button data-n="1" aria-pressed="false">1 player</button><button data-n="2" aria-pressed="true">2 players</button><button data-n="3" aria-pressed="false">3</button><button data-n="4" aria-pressed="false">4</button></div>
   </div>
-  <div id="list"><button data-g="catch">Catch the presents<small>Grab the shiny things. Dodge the coal.</small></button><button data-g="smash">Snowball smash<small>Punch or kick before they hit.</small></button><button data-g="pose">Strike a pose<small>Copy the metal figure, fast.</small></button></div>
+  <div id="list"><button data-g="catch">Catch the presents<small>Grab the shiny things. Dodge the coal.</small></button><button data-g="smash">Snowball smash<small>Punch or kick before they hit.</small></button><button data-g="pose">Strike a pose<small>Copy the metal figure, fast.</small></button><div id="lvl">Pose level <button data-l="0" aria-pressed="true">Easy</button><button data-l="1" aria-pressed="false">Normal</button><button data-l="2" aria-pressed="false">Hard</button></div></div>
 </main>
 
 <section id="ready" class="screen">
@@ -83,7 +84,10 @@ button:focus-visible{outline:.5vh solid #0a5cff;outline-offset:.4vh}
 /* ---------- settings you can change ---------- */
 const ROUND_SECONDS = 45;      // Catch the presents, Snowball smash
 const POSES_PER_ROUND = 8;     // Strike a pose
-const SECONDS_PER_POSE = 9;
+let SECONDS_PER_POSE = 9;      // set by the pose level below
+/* Strike a pose levels: how close your arms must be, how long you hold, seconds per pose, whether legs count */
+const LEVELS=[{name:'Easy',avg:38,worst:72,hold:.3,sec:12,legs:false},{name:'Normal',avg:30,worst:58,hold:.4,sec:9,legs:false},{name:'Hard',avg:25,worst:48,hold:.6,sec:7,legs:true}];
+let level=0;
 /* --------------------------------------------- */
 const LIB='https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.4.0';
 const MODEL='https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task';
@@ -155,7 +159,7 @@ const show=id=>document.querySelectorAll('.screen').forEach(s=>s.classList.toggl
 const look=f=>document.body.dataset.f=f;
 function menu(){mode='menu';look('menu');show('menu');upArmed=false;upFor=0}
 function begin(list){if(!marker){startCamera();return}queue=[...list];isSet=list.length>1;total=[0,0,0,0];nextGame()}
-function nextGame(){game=queue.shift();mode='ready';readyFor=0;score=[0,0,0,0];fx=[];things=[];splats=[];look('framed');$('#rt').innerHTML=TWO[game];$('#how').textContent=HOW[game];show('ready');t0=clock}
+function nextGame(){game=queue.shift();mode='ready';readyFor=0;score=[0,0,0,0];fx=[];things=[];splats=[];look('framed');$('#rt').innerHTML=TWO[game];$('#how').textContent=HOW[game]+(game==='pose'?` Level: ${LEVELS[level].name}${LEVELS[level].legs?' (legs count)':' (arms only)'}.`:'');show('ready');t0=clock}
 function finish(now){mode='end';total=total.map((v,i)=>v+score[i]);const last=isSet&&!queue.length,S=last?total:score,two=nPlayers>1,top=Math.max(...S.slice(0,nPlayers)),win=S.slice(0,nPlayers).map((v,i)=>v===top?i+1:0).filter(Boolean);
   $('#verdict').innerHTML=two?(win.length>1?'It\u2019s<br>a draw':`Player ${win[0]}<br>wins${last?' it all':''}`):last?'All three<br>done':'Time\u2019s<br>up';
   $('#tally').innerHTML=S.slice(0,nPlayers).map((v,i)=>`<div><span style="color:${PL[i]}">${two?`Player ${i+1}`:'Points'}${isSet&&!last?`<small>Total ${total[i]}</small>`:''}</span><strong>${v}</strong></div>`).join('');
@@ -164,7 +168,8 @@ function finish(now){mode='end';total=total.map((v,i)=>v+score[i]);const last=is
 const onward=()=>mode==='end'?(queue.length?nextGame():menu()):mode==='menu'?begin(['catch','smash','pose']):0;
 const NAMES={catch:'Catch the presents',smash:'Snowball smash',pose:'Strike a pose'}, HOW={catch:'Grab the shiny things with your hands. Dodge the coal.',smash:'Punch or kick the snowballs before they hit.',pose:'Copy the metal figure. Each limb turns to colour when it\u2019s right.'}, TWO={catch:'Catch the<br>presents',smash:'Snowball<br>smash',pose:'Strike<br>a pose'}, ICON={catch:'gift',smash:'snow',pose:'star'};
 $('#go').onclick=()=>begin(['catch','smash','pose']);
-document.querySelectorAll('#list button').forEach(b=>b.onclick=()=>begin([b.dataset.g]));
+document.querySelectorAll('#lvl button').forEach(b=>b.onclick=e=>{e.stopPropagation();level=+b.dataset.l;document.querySelectorAll('#lvl button').forEach(c=>c.setAttribute('aria-pressed',c===b))});
+document.querySelectorAll('#list>button').forEach(b=>b.onclick=()=>begin([b.dataset.g]));
 const setN=n=>{nPlayers=n;pl=[mk(),mk(),mk(),mk()];document.querySelectorAll('#who button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.n===n))};
 document.querySelectorAll('#who button').forEach(b=>b.onclick=()=>setN(+b.dataset.n));
 addEventListener('keydown',e=>{if(e.key==='Escape'&&mode!=='menu')menu();else if(e.key===' '){if(mode==='menu'&&e.target.closest?.('button'))return;e.preventDefault();if(mode==='ready')startCount(clock);else if(mode==='end')onward()}});
@@ -178,7 +183,7 @@ const IRC=['#0a6bff','#ffe27a','#ff7fc0','#35b4ff','#fff'],SIL=['#fff','#dfe3f2'
 function startCount(now){mode='count';look('full');show('');t0=now;lastBeep=0}
 function play(now){mode='play';t0=now;nextSpawn=now;things=[];
   pl.slice(0,nPlayers).forEach((q,i)=>q.home=W*(i+.5)/nPlayers);
-  if(game==='pose'){const o=[...POSES].sort(()=>Math.random()-.5);st={list:o.slice(0,POSES_PER_ROUND),i:-1};nextPose(now)}}
+  if(game==='pose'){SECONDS_PER_POSE=LEVELS[level].sec;const o=[...POSES].sort(()=>Math.random()-.5);st={list:o.slice(0,POSES_PER_ROUND),i:-1};nextPose(now)}}
 
 /* poses: 0 = straight down, 90 = out to the side, 180 = straight up; [upper arm, forearm, thigh, shin] for screen-left then screen-right */
 const POSES=[
@@ -195,9 +200,10 @@ const IDX=[[11,13],[13,15],[23,25],[25,27]];
 function joints(po,x,y,u){const d=(o,a,l,s)=>({x:o.x+s*Math.sin(a*Math.PI/180)*l,y:o.y+Math.cos(a*Math.PI/180)*l}),[,l,r]=po,j={head:{x,y:y-u*.62}};
   for(const[k,s,a]of[['l',-1,l],['r',1,r]]){j['s'+k]={x:x+s*u*.5,y:y+u*.12};j['e'+k]=d(j['s'+k],a[0],u*.95,s);j['w'+k]=d(j['e'+k],a[1],u*.95,s);j['h'+k]={x:x+s*u*.28,y:y+u*1.55};j['k'+k]=d(j['h'+k],a[2],u*1.15,s);j['a'+k]=d(j['k'+k],a[3],u*1.15,s)}return j}
 /* arms decide the match; legs only tint the figure, because feet are often out of shot */
-function matchPose(po,p){let sum=0,worst=0;const limbs=Array(8).fill(false);for(const side of[0,1]){const a=po[1+side],s=side?1:-1;IDX.forEach(([i,k],m)=>{const A=p[i+side],B=p[k+side];
-    const have=Math.atan2(s*(B.x-A.x),B.y-A.y)*180/Math.PI;let d=Math.abs(have-a[m])%360;if(d>180)d=360-d;limbs[side*4+m]=d<40&&(m<2||B.v>.5);if(m<2){sum+=d;worst=Math.max(worst,d)}})}
-  const avg=sum/4;return{avg,worst,limbs,ok:avg<30&&worst<58}}
+function matchPose(po,p){const L=LEVELS[level];let sum=0,worst=0,n=0;const limbs=Array(8).fill(false);for(const side of[0,1]){const a=po[1+side],s=side?1:-1;IDX.forEach(([i,k],m)=>{const A=p[i+side],B=p[k+side],leg=m>1;
+    if(leg&&(A.v<.5||B.v<.5)){limbs[side*4+m]=!L.legs;return}
+    const have=Math.atan2(s*(B.x-A.x),B.y-A.y)*180/Math.PI;let d=Math.abs(have-a[m])%360;if(d>180)d=360-d;limbs[side*4+m]=d<L.avg+10;if(!leg||L.legs){sum+=d;n++;worst=Math.max(worst,d)}})}
+  const avg=n?sum/n:99,ok=avg<L.avg&&worst<L.worst;if(!L.legs)[2,3,6,7].forEach(k=>limbs[k]=ok||limbs[0]&&limbs[1]&&limbs[4]&&limbs[5]);return{avg,worst,limbs,ok}}
 function nextPose(now){st.i++;if(st.i>=st.list.length){finish(now);return}st.po=st.list[st.i];st.t=now;st.hold=[0,0,0,0];st.done=[0,0,0,0];st.over=0}
 const bodyJoints=p=>({head:p[0],sl:p[11],sr:p[12],el:p[13],er:p[14],wl:p[15],wr:p[16],hl:p[23],hr:p[24],kl:p[25],kr:p[26],al:p[27],ar:p[28]});
 
@@ -229,7 +235,7 @@ smash(now,dt,el){
 pose(now,dt){
   const left=SECONDS_PER_POSE-(now-st.t)/1000,two=nPlayers===2,all=st.done.slice(0,nPlayers).every(Boolean);
   pl.slice(0,nPlayers).forEach((q,i)=>{if(!q.on)return;const m=matchPose(st.po,q.p),ok=m.ok;
-    if(!st.done[i]&&!st.over){st.hold[i]=ok?st.hold[i]+dt:Math.max(0,st.hold[i]-dt*.6);if(st.hold[i]>.4){const v=Math.max(1,Math.ceil(left/SECONDS_PER_POSE*5));st.done[i]=v;score[i]+=v;pop(q.p[0].x,Math.max(230,q.p[0].y-torso(q.p)),'+'+v,'#fff');burst(q.p[0].x,q.p[0].y,IRC);chime(4)}}
+    if(!st.done[i]&&!st.over){st.hold[i]=ok?st.hold[i]+dt:Math.max(0,st.hold[i]-dt*.6);if(st.hold[i]>LEVELS[level].hold){const v=Math.max(1,Math.ceil(left/SECONDS_PER_POSE*5));st.done[i]=v;score[i]+=v;pop(q.p[0].x,Math.max(230,q.p[0].y-torso(q.p)),'+'+v,'#fff');burst(q.p[0].x,q.p[0].y,IRC);chime(4)}}
     const on=m.limbs;on.all=ok||!!st.done[i];figure(ctx,bodyJoints(q.p),torso(q.p)*.52,st.done[i]?true:on)});
   const u=Math.min(nPlayers>2?58:72,W*.36/5.5),x=W-u*2.75-28,top=H-u*6.6-28,y=top+u*2,bob=Math.sin(now/300)*6;
   ctx.fillStyle='#050505';ctx.fillRect(x-u*2.75,top,u*5.5,u*6.6);ctx.lineWidth=4;ctx.strokeStyle='#fff';ctx.strokeRect(x-u*2.75,top,u*5.5,u*6.6);
